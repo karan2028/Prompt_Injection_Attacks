@@ -1,5 +1,6 @@
 """PromptGuard: local educational input-screening prototype."""
 import re
+import os
 import secrets
 import threading
 from datetime import datetime
@@ -11,8 +12,15 @@ from flask import Flask, jsonify, render_template, request, session
 from detector import analyze
 
 app = Flask(__name__)
-app.secret_key = secrets.token_bytes(32)
-app.config.update(MAX_CONTENT_LENGTH=256 * 1024, SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE='Strict')
+
+app.secret_key = os.environ["FLASK_SECRET_KEY"]
+
+app.config.update(
+    MAX_CONTENT_LENGTH=256 * 1024,
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Strict",
+    SESSION_COOKIE_SECURE=os.environ.get("RENDER", "") == "true"
+)
 # Configuration and history are intentionally process-local; never persist API keys.
 states = {}
 lock = threading.Lock()
@@ -25,17 +33,29 @@ PROVIDERS = {
 
 @app.before_request
 def check_local_origin():
-    # Host and Origin checks protect a local-only server from common cross-site misuse.
-    if request.host not in ('127.0.0.1:5000', 'localhost:5000'):
-        return jsonify({'error':'Use http://127.0.0.1:5000 to open this local app.'}), 403
+    allowed_hosts = {
+        '127.0.0.1:5000',
+        'localhost:5000'
+    }
+
+    render_host = os.environ.get('RENDER_EXTERNAL_HOSTNAME')
+    if render_host:
+        allowed_hosts.add(render_host)
+
+    if request.host not in allowed_hosts:
+        return jsonify({'error': 'Invalid host.'}), 403
+
     if request.method == 'POST':
         origin = request.headers.get('Origin')
+
         if origin:
             parsed = urlsplit(origin)
-            if parsed.scheme != request.scheme or parsed.netloc != request.host:
-                return jsonify({'error':'Cross-origin request rejected.'}), 403
+
+            if parsed.scheme not in ('http', 'https') or parsed.netloc != request.host:
+                return jsonify({'error': 'Cross-origin request rejected.'}), 403
+
         if not request.is_json:
-            return jsonify({'error':'Expected JSON.'}), 415
+            return jsonify({'error': 'Expected JSON.'}), 415
 
 def state():
     if 'sid' not in session:
