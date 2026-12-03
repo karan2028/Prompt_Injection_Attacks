@@ -30,6 +30,25 @@ PROVIDERS = {
     'gemini': {'label': 'Google Gemini', 'model': 'gemini-3.5-flash-lite'},
     'anthropic': {'label': 'Anthropic Claude', 'model': 'claude-haiku-5-5'},
 }
+PROVIDER_ENV_KEYS = {
+    'openai': 'OPENAI_API_KEY',
+    'gemini': 'GEMINI_API_KEY',
+    'anthropic': 'ANTHROPIC_API_KEY',
+}
+
+
+def get_provider_key(provider):
+    env_name = PROVIDER_ENV_KEYS.get(provider)
+
+    if not env_name:
+        raise ValueError('Unsupported AI provider.')
+
+    key = os.environ.get(env_name, '').strip()
+
+    if not key:
+        raise ValueError('API key is not configured.')
+
+    return key
 
 @app.before_request
 def check_local_origin():
