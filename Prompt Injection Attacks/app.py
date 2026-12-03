@@ -170,24 +170,49 @@ def available_models():
 
 @app.post('/api/connect')
 def connect():
-    body=request.get_json(silent=True) or {}
-    if not isinstance(body,dict): return jsonify({'error':'Invalid request.'}),400
-    provider=body.get('provider');key=body.get('key');model=body.get('model')
-    if provider not in PROVIDERS or not isinstance(key,str) or not key.strip() or len(key)>1024:
-        return jsonify({'error':'Select a provider and enter an API key.'}),400
-    if not isinstance(model,str) or not re.fullmatch(r'[A-Za-z0-9._-]{1,120}',model.strip()):
-        return jsonify({'error':'Enter a valid model ID (letters, numbers, dots, underscores or hyphens).'}),400
-    key=key.strip();model=model.strip()
+    body = request.get_json(silent=True) or {}
+
+    if not isinstance(body, dict):
+        return jsonify({'error': 'Invalid request.'}), 400
+
+    provider = body.get('provider')
+    model = body.get('model')
+
+    if not isinstance(provider, str) or provider not in PROVIDERS::
+        return jsonify({'error': 'Invalid AI provider.'}), 400
+
+    if not isinstance(model, str) or not re.fullmatch(
+        r'[A-Za-z0-9._:/-]{1,120}', model.strip()
+    ):
+        return jsonify({'error': 'Enter a valid model ID.'}), 400
+
+    model = model.strip()
+
     try:
-        # A real generation confirms model access as well as key access; it can incur cost.
-        provider_request(provider,key,model,[],'Reply with OK.')
-    except ProviderError as e:
-        return jsonify({'error':str(e)}),400
-    st=state()
+        key = get_provider_key(provider)
+
+        provider_request(
+            provider, key, model, [], 'Reply with OK.'
+        )
+
+    except (ProviderError, ValueError) as e:
+        return jsonify({'error': str(e)}), 400
+
+    st = state()
+
     with lock:
-        st['config']={'provider':provider,'key':key,'model':model}
-        st['history']=[]
-    return jsonify({'ok':True,'provider':PROVIDERS[provider]['label'],'model':model})
+        st['config'] = {
+            'provider': provider,
+            'key': key,
+            'model': model
+        }
+        st['history'] = []
+
+    return jsonify({
+        'ok': True,
+        'provider': PROVIDERS[provider]['label'],
+        'model': model
+    })
 
 @app.post('/api/disconnect')
 def disconnect():
