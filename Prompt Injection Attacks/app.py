@@ -90,7 +90,7 @@ def provider_request(provider, key, model, history, prompt):
     except requests.exceptions.RequestException:
         raise ProviderError('Could not reach the provider. Check your internet connection and firewall.')
     if response.status_code != 200:
-        msg={400:'The provider rejected the request. Check the key, model ID and project settings.',401:'Authentication failed. Check the API key.',403:'Access denied. Check key restrictions, account permissions and model access.',404:'Model not found or unavailable. Enter a model ID available to this API project.',429:'Quota or rate limit exceeded. Check your provider account, billing and usage limits.',500:'The provider reported an internal error. Try again.',503:'The provider is temporarily unavailable. Try again.'}.get(response.status_code,'The provider rejected the request. Check your key, model access, billing and quota.')
+        msg={400:'The provider rejected the request. Check the key, model ID and project settings.',401:'Authentication failed. Check the API key.',403:'Access denied. Check key restrictions, account permissions and model access.',404:'Model not found or unavailable. Enter a model ID available to this API project.',429:'Quota or rate limit exceeded. Check your provider account, billing and usage limits.',500:'The provider reported an internal error. Try again.',503: 'The provider is temporarily unavailable. Try again.'}.get(response.status_code,'The provider rejected the request. Check your key, model access, billing and quota.')
         raise ProviderError(f'Provider HTTP {response.status_code}: {msg}')
     try:
         data=response.json()
