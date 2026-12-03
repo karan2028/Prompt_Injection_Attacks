@@ -138,35 +138,78 @@ def status():
 
 @app.post('/api/models')
 def available_models():
-    data=request.get_json(silent=True) or {}
-    if not isinstance(data,dict): return jsonify({'error':'Invalid request.'}),400
-    provider=data.get('provider');key=data.get('key')
-    if provider not in PROVIDERS or not isinstance(key,str) or not key.strip() or len(key)>1024:
-        return jsonify({'error':'Select a provider and enter an API key first.'}),400
-    key=key.strip()
-    if provider=='openai':
-        url='https://api.openai.com/v1/models';headers={'Authorization':'Bearer '+key}
-    elif provider=='anthropic':
-        url='https://api.anthropic.com/v1/models?limit=100';headers={'x-api-key':key,'anthropic-version':'2023-06-01'}
-    else:
-        url='https://generativelanguage.googleapis.com/v1beta/models?pageSize=100';headers={'x-goog-api-key':key}
+    data = request.get_json(silent=True) or {}
+
+    if not isinstance(data, dict):
+        return jsonify({'error': 'Invalid request.'}), 400
+
+    provider = data.get('provider')
+
+    if not isinstance(provider, str) or provider not in PROVIDERS:
+        return jsonify({'error': 'Invalid AI provider.'}), 400
+
     try:
-        res=requests.get(url,headers=headers,timeout=(10,30),allow_redirects=False)
-    except requests.exceptions.RequestException:
-        return jsonify({'error':'Could not reach the provider. Check your connection and try again.'}),502
-    if res.status_code != 200:
-        hints={400:'Check your key and project settings.',401:'Check the API key.',403:'Check API access and key restrictions.',429:'Check rate limits and quota.'}
-        return jsonify({'error':f'Provider HTTP {res.status_code}: '+hints.get(res.status_code,'Could not list models for this account.')}),400
-    try:
-        data=res.json()
-        if provider=='gemini':
-            ids=[x.get('name','').removeprefix('models/') for x in data.get('models',[]) if 'generateContent' in x.get('supportedGenerationMethods',[])]
+        key = get_provider_key(provider)
+
+        if provider == 'openai':
+            url = 'https://api.openai.com/v1/models'
+            headers = {'Authorization': f'Bearer {key}'}
+
+        elif provider == 'gemini':
+            url = 'https://generativelanguage.googleapis.com/v1beta/models?pageSize=100'
+            headers = {'x-goog-api-key': key}
+
         else:
-            ids=[x.get('id','') for x in data.get('data',[])]
-        ids=sorted(set(x for x in ids if isinstance(x,str) and re.fullmatch(r'[A-Za-z0-9._-]{1,120}',x)))[:100]
-        return jsonify({'models':ids})
-    except (ValueError,TypeError,AttributeError):
-        return jsonify({'error':'The provider returned an unexpected model list.'}),502
+            url = 'https://api.anthropic.com/v1/models?limit=100'
+            headers = {
+                'x-api-key': key,
+                'anthropic-version': '2023-06-01'
+            }
+
+        res = requests.get(
+            url,
+            headers=headers,
+            timeout=(10, 30),
+            allow_redirects=False
+        )
+
+        if res.status_code != 200:
+            if res.status_code in (401, 403):
+                return jsonify({'error': 'Provider API key or permissions are invalid.'}), 401
+            if res.status_code == 429:
+                return jsonify({'error': 'Provider rate limit reached.'}), 429
+            return jsonify({'error': 'Could not retrieve provider models.'}), 502
+
+        result = res.json()
+
+        if provider == 'gemini':
+            models = [
+                item.get('name', '').removeprefix('models/')
+                for item in result.get('models', [])
+                if 'generateContent' in item.get('supportedGenerationMethods', [])
+            ]
+        else:
+            models = [
+                item.get('id', '')
+                for item in result.get('data', [])
+            ]
+
+        models = sorted({
+            model for model in models
+            if isinstance(model, str)
+            and re.fullmatch(r'[A-Za-z0-9._:/-]{1,120}', model)
+        })
+
+        return jsonify({'models': models[:100]})
+
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
+
+    except requests.exceptions.RequestException:
+        return jsonify({'error': 'Could not reach the AI provider.'}), 502
+
+    except (ValueError, TypeError, AttributeError):
+        return jsonify({'error': 'The provider returned an unexpected model list.'}), 502
 
 @app.post('/api/connect')
 def connect():
